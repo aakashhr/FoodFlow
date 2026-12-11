@@ -1,0 +1,11 @@
+restaurant,orders,cancelled,cancel_pct,top_reason
+Shawarma Street,288,25,8.7,Payment failed
+Punjabi Dhaba Express,201,15,7.5,Payment failed
+Roll Republic,257,17,6.6,Item out of stock
+Wok & Roll,265,17,6.4,Item out of stock
+Noodle Theory,176,10,5.7,Payment failed
+Midnight Munchies,374,20,5.3,Customer cancelled
+Nawab's Dum Biryani,293,15,5.1,Payment failed
+Sweet Truths,215,11,5.1,Item out of stock
+Idli Factory,226,11,4.9,Item out of stock
+Green Bowl,214,10,4.7,Restaurant too busy

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}SQL Lab{% endblock %}
+{% block body_class %}wide{% endblock %}
+{% block content %}
+<div class="board-head">
+  <div>
+    <h1 class="page-title">SQL Lab</h1>
+    <p class="muted small">{{ queries|length }} analysis queries (joins, CTEs, window functions) running live on the database. Pick one, or write your own read-only query below.</p>
+  </div>
+</div>
+<div class="lab">
+  <aside class="lab-list">
+    {% for q in queries %}
+    <a href="#{{ q.id }}" data-id="{{ q.id }}"><span class="qid">{{ q.id }}</span>{{ q.title }}</a>
+    {% endfor %}
+    <a href="#custom" data-id="custom"><span class="qid">✎</span>Write your own query</a>
+  </aside>
+  <section class="lab-main">
+    <div id="qInfo"></div>
+    <pre class="sql" id="sqlBox"></pre>
+    <div id="customBox" hidden>
+      <textarea id="customSql" rows="7" spellcheck="false">SELECT r.name, COUNT(*) AS orders
+FROM orders o
+JOIN restaurants r ON r.restaurant_id = o.restaurant_id
+WHERE o.status = 'DELIVERED'
+GROUP BY r.name
+ORDER BY orders DESC
+LIMIT 5</textarea>
+      <button class="btn btn-sm" id="runCustom">Run query ▶</button>
+      <span class="small muted">Opened in read-only mode — INSERT/UPDATE/DELETE are blocked.</span>
+    </div>
+    <p class="small muted" id="meta"></p>
+    <div class="table-wrap" id="result"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const KW = /\b(SELECT|FROM|WHERE|JOIN|LEFT|ON|GROUP BY|ORDER BY|HAVING|WITH|RECURSIVE|AS|AND|OR|NOT|EXISTS|IN|CASE|WHEN|THEN|ELSE|END|OVER|PARTITION BY|ROWS|BETWEEN|PRECEDING|CURRENT ROW|UNBOUNDED|WINDOW|LIMIT|DESC|ASC|DISTINCT|UNION ALL|IS|NULL|COUNT|SUM|AVG|MIN|MAX|ROUND|RANK|DENSE_RANK|ROW_NUMBER|NTILE|LAG|COALESCE|CAST|INTEGER)\b/g;
+function highlight(sql) {
+  return FF.esc(sql)
+    .replace(/(--[^\n]*)/g, "<i>$1</i>")
+    .replace(/('[^']*')/g, "<em>$1</em>")
+    .replace(KW, "<b>$1</b>");
+}
+function table(r) {
+  if (!r.columns.length) return "<p class='muted'>No result.</p>";
+  return `<table><thead><tr>${r.columns.map(c => `<th>${FF.esc(c)}</th>`).join("")}</tr></thead><tbody>${
+    r.rows.map(row => `<tr>${row.map(v => `<td class="${typeof v === "number" ? "num" : ""}">${v === null ? "<span class='muted'>NULL</span>" : FF.esc(typeof v === "number" ? v.toLocaleString("en-IN") : v)}</td>`).join("")}</tr>`).join("")
+  }</tbody></table>`;
+}
+function setActive(id) {
+  document.querySelectorAll(".lab-list a").forEach(a => a.classList.toggle("on", a.dataset.id === id));
+}
+async function show(id) {
+  setActive(id);
+  const custom = id === "custom";
+  document.getElementById("customBox").hidden = !custom;
+  document.getElementById("sqlBox").hidden = custom;
+  if (custom) { document.getElementById("qInfo").innerHTML = "<h2>Your query</h2>"; runCustom(); return; }
+  const q = await FF.api(`/api/sql/${id}`);
+  document.getElementById("qInfo").innerHTML = `<h2>${q.id} · ${FF.esc(q.title)}</h2><p>${FF.esc(q.question)}</p>
+    <div class="tags">${q.concepts.split(",").map(c => `<span>${FF.esc(c.trim())}</span>`).join("")}</div>`;
+  document.getElementById("sqlBox").innerHTML = highlight(q.sql);
+  document.getElementById("meta").textContent = `${q.rows.length} rows · ${q.ms} ms`;
+  document.getElementById("result").innerHTML = table(q);
+}
+async function runCustom() {
+  try {
+    const r = await FF.api("/api/sql/run", { sql: document.getElementById("customSql").value });
+    document.getElementById("meta").textContent = `${r.rows.length} rows${r.truncated ? " (first 500)" : ""} · ${r.ms} ms`;
+    document.getElementById("result").innerHTML = table(r);
+  } catch (e) {
+    document.getElementById("meta").textContent = "";
+    document.getElementById("result").innerHTML = `<p class="bad-text">${FF.esc(e.message)}</p>`;
+  }
+}
+document.getElementById("runCustom").onclick = runCustom;
+window.addEventListener("hashchange", () => show(location.hash.slice(1) || "Q01"));
+show(location.hash.slice(1) || "Q01");
+</script>
+{% endblock %}

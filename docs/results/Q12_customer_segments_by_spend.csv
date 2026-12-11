@@ -1,0 +1,5 @@
+segment,customers,avg_orders,avg_spend,total_spend,revenue_share_pct
+Platinum (top 25%),277,13.7,8104.0,2244872.0,55.9
+Gold,277,6.1,3546.0,982160.0,24.5
+Silver,277,4.1,2041.0,565359.0,14.1
+Bronze (bottom 25%),277,2.0,810.0,224278.0,5.6

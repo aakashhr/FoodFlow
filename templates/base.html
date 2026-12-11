@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}FoodFlow{% endblock %} · FoodFlow</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍛</text></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="logo" href="{{ url_for('home') }}"><span class="logo-mark">F</span>FoodFlow</a>
+    <nav class="mainnav">
+      <a href="{{ url_for('home') }}" class="{{ 'on' if nav in ('home','restaurant') }}">Restaurants</a>
+      <a href="{{ url_for('my_orders') }}" class="{{ 'on' if nav in ('my_orders','track') }}">My orders</a>
+      <span class="nav-sep"></span>
+      <a href="{{ url_for('admin') }}" class="{{ 'on' if nav == 'admin' }}">Live board</a>
+      <a href="{{ url_for('analytics') }}" class="{{ 'on' if nav == 'analytics' }}">Analytics</a>
+      <a href="{{ url_for('sql_lab') }}" class="{{ 'on' if nav == 'sql_lab' }}">SQL Lab</a>
+      <a href="{{ url_for('schema') }}" class="{{ 'on' if nav == 'schema' }}">Schema</a>
+    </nav>
+    <div class="top-actions">
+      <a href="{{ url_for('checkout') }}" class="cart-btn" id="cartBtn" title="Cart">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6h15l-1.5 9h-12z"/><path d="M6 6L5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>
+        <span class="cart-count" id="cartCount">0</span>
+      </a>
+      {% if current_user %}
+        <span class="user-chip" title="{{ current_user.phone }}">{{ current_user.full_name.split()[0] }}</span>
+        <a class="link-muted" href="{{ url_for('logout') }}">Log out</a>
+      {% else %}
+        <a class="btn btn-sm" href="{{ url_for('login') }}">Log in</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}<div class="wrap">{% for m in messages %}<div class="flash">{{ m }}</div>{% endfor %}</div>{% endif %}
+{% endwith %}
+
+<main class="wrap page">{% block content %}{% endblock %}</main>
+
+<footer class="footer wrap">
+  FoodFlow · Online Food Delivery Database · AMCAT Winter Training 2026 · Flask + SQLite
+</footer>
+<div class="toast" id="toast"></div>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

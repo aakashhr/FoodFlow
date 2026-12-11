@@ -1,0 +1,44 @@
+{
+  "folders": [{ "path": "." }],
+  "settings": {
+    "files.associations": { "*.sql": "sql" },
+    "python.testing.unittestEnabled": true,
+    "python.testing.unittestArgs": ["-v", "-s", "./tests", "-p", "test_*.py"]
+  },
+  "extensions": {
+    "recommendations": ["ms-python.python", "qwtel.sqlite-viewer", "alexcvzz.vscode-sqlite"]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Run FoodFlow web app",
+        "type": "shell",
+        "command": "python3 app.py",
+        "windows": { "command": ".\\run_foodflow.bat" },
+        "options": { "cwd": "${workspaceFolder}" },
+        "isBackground": true,
+        "group": { "kind": "build", "isDefault": true },
+        "presentation": { "reveal": "always", "panel": "dedicated" },
+        "problemMatcher": []
+      },
+      {
+        "label": "Rebuild database",
+        "type": "shell",
+        "command": "python3 scripts/build_db.py",
+        "windows": { "command": ".venv\\Scripts\\python.exe scripts\\build_db.py" },
+        "options": { "cwd": "${workspaceFolder}" },
+        "problemMatcher": []
+      },
+      {
+        "label": "Run tests",
+        "type": "shell",
+        "command": "python3 -m unittest discover -s tests -v",
+        "windows": { "command": ".venv\\Scripts\\python.exe -m unittest discover -s tests -v" },
+        "options": { "cwd": "${workspaceFolder}" },
+        "group": { "kind": "test", "isDefault": true },
+        "problemMatcher": []
+      }
+    ]
+  }
+}

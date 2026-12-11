@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="login-grid">
+  <section class="panel">
+    <h2>Log in</h2>
+    <form method="post" class="stack">
+      <input type="hidden" name="action" value="login">
+      <input name="login" placeholder="10-digit phone or email" required>
+      <button class="btn">Continue</button>
+    </form>
+    <h3 class="mt">Quick demo login</h3>
+    <p class="small muted">Customers from the sample data, with the most order history:</p>
+    <div class="demo-users">
+      {% for c in demo %}
+      <a class="demo-user" href="{{ url_for('login', **{'as': c.customer_id, 'next': request.args.get('next')}) }}">
+        <span class="agent-av">{{ c.full_name[0] }}</span><span><b>{{ c.full_name }}</b><small>{{ c.orders }} orders · {{ c.phone }}</small></span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>New here? Sign up</h2>
+    <form method="post" class="stack">
+      <input type="hidden" name="action" value="register">
+      <input name="full_name" placeholder="Full name" required>
+      <input name="email" type="email" placeholder="Email" required>
+      <input name="phone" placeholder="10-digit mobile" pattern="[0-9]{10}" required>
+      <input name="line1" placeholder="House / building / street" required>
+      <select name="area_id" required>{% for a in areas %}<option value="{{ a.area_id }}">{{ a.name }} – {{ a.pincode }}</option>{% endfor %}</select>
+      <button class="btn">Create account</button>
+      <p class="small muted">New customers get <b>WELCOME50</b> – 50% off the first order.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

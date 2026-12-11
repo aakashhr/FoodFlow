@@ -1,0 +1,4 @@
+month,orders,revenue,active_customers,avg_order_value,orders_growth_pct,revenue_growth_pct
+2026-09,2079,1140032.0,808,548.0,,
+2026-10,2391,1354295.0,832,566.0,15.0,18.8
+2026-11,2740,1522343.0,874,556.0,14.6,12.4

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Live order board{% endblock %}
+{% block body_class %}wide{% endblock %}
+{% block content %}
+<div class="board-head">
+  <div>
+    <h1 class="page-title">Live order board</h1>
+    <p class="muted small">Restaurant &amp; dispatch view. Every button runs an <code>UPDATE orders SET status = …</code>; triggers validate the move and log it.</p>
+  </div>
+  <div class="board-actions">
+    <label class="toggle"><input type="checkbox" id="auto"> Auto-advance every 8s</label>
+    <button class="btn btn-sm" id="tick">Advance all ▶</button>
+  </div>
+</div>
+
+<div class="kpis" id="kpis"></div>
+<div class="board" id="board"></div>
+<p class="small muted">Free delivery agents: <span id="agentsFree"></span></p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const COLS = [["PLACED", "New"], ["CONFIRMED", "Confirmed"], ["PREPARING", "In kitchen"], ["OUT_FOR_DELIVERY", "On the road"]];
+const NEXT = { PLACED: "Confirm", CONFIRMED: "Start cooking", PREPARING: "Hand to rider", OUT_FOR_DELIVERY: "Mark delivered" };
+let agents = [];
+
+async function load() {
+  const d = await FF.api("/api/admin/board");
+  agents = d.agents;
+  const k = d.kpi;
+  document.getElementById("kpis").innerHTML = [
+    ["Orders today", k.orders_today], ["Active now", d.orders.length], ["GMV today", FF.money(k.gmv_today)],
+    ["Free agents", d.agents.length], ["Avg delivery (all time)", k.avg_delivery_min + " min"], ["On-time ≤45 min", k.on_time_pct + "%"],
+  ].map(([l, v]) => `<div class="kpi"><small>${l}</small><b>${v}</b></div>`).join("");
+  document.getElementById("agentsFree").textContent = d.agents.slice(0, 12).map(a => `${a.full_name} (${a.home_area})`).join(", ") || "none";
+  document.getElementById("board").innerHTML = COLS.map(([st, label]) => {
+    const list = d.orders.filter(o => o.status === st);
+    return `<div class="col"><div class="col-head"><b>${label}</b><span>${list.length}</span></div>
+      ${list.map(card).join("") || `<p class="muted small center">No orders</p>`}</div>`;
+  }).join("");
+}
+
+function card(o) {
+  const late = o.minutes_since_placed > 45;
+  const canAssign = !o.agent_id && o.status !== "OUT_FOR_DELIVERY";
+  return `<div class="ocard ${late ? "late" : ""}">
+    <div class="ocard-top"><a href="/track/${o.order_id}" target="_blank">#${o.order_id}</a><span class="${late ? "bad-text" : "muted"} small">${o.minutes_since_placed} min ago</span></div>
+    <b>${FF.esc(o.restaurant_name)}</b>
+    <p class="small muted">${FF.esc(o.customer_name)} → ${FF.esc(o.delivery_area)} · ${o.item_count} items · ${FF.money(o.total)}</p>
+    <p class="small">${o.agent_name ? "🛵 " + FF.esc(o.agent_name) : canAssign ? `<select data-assign="${o.order_id}"><option value="">Assign agent…</option>${agents.map(a => `<option value="${a.agent_id}">${FF.esc(a.full_name)} · ${FF.esc(a.home_area)}</option>`).join("")}</select>` : ""}</p>
+    <div class="ocard-actions">
+      <button class="btn btn-sm" data-adv="${o.order_id}">${NEXT[o.status]} →</button>
+      ${["PLACED", "CONFIRMED"].includes(o.status) ? `<button class="btn btn-sm btn-ghost" data-cancel="${o.order_id}">Cancel</button>` : ""}
+    </div></div>`;
+}
+
+document.getElementById("board").addEventListener("click", async e => {
+  const t = e.target;
+  try {
+    if (t.dataset.adv) { const r = await FF.api(`/api/orders/${t.dataset.adv}/advance`, {}); FF.toast(`#${t.dataset.adv} → ${r.status.replace(/_/g, " ")}`); }
+    else if (t.dataset.cancel) { await FF.api(`/api/orders/${t.dataset.cancel}/cancel`, { reason: "Restaurant too busy" }); FF.toast(`#${t.dataset.cancel} cancelled`); }
+    else return;
+    load();
+  } catch (err) { FF.toast(err.message, "err"); }
+});
+document.getElementById("board").addEventListener("change", async e => {
+  const id = e.target.dataset.assign;
+  if (!id || !e.target.value) return;
+  try { await FF.api(`/api/orders/${id}/assign`, { agent_id: +e.target.value }); FF.toast("Agent assigned"); load(); }
+  catch (err) { FF.toast(err.message, "err"); }
+});
+document.getElementById("tick").onclick = async () => {
+  const r = await FF.api("/api/admin/autopilot", {}); FF.toast(`${r.moved.length} orders moved forward`); load();
+};
+let timer = null;
+document.getElementById("auto").onchange = e => {
+  clearInterval(timer);
+  if (e.target.checked) timer = setInterval(() => document.getElementById("tick").click(), 8000);
+};
+load();
+setInterval(load, 5000);
+</script>
+{% endblock %}

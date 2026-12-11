@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+{% block body_class %}wide{% endblock %}
+{% block content %}
+<div class="board-head">
+  <div>
+    <h1 class="page-title">Business analytics</h1>
+    <p class="muted small">Every chart below is a live SQL query from <code>sql/06_analysis_queries.sql</code> — click “SQL” to see it in the SQL Lab.</p>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><small>Total orders</small><b>{{ '{:,}'.format(kpi.total_orders) }}</b></div>
+  <div class="kpi"><small>Revenue (delivered)</small><b>{{ kpi.revenue|money }}</b></div>
+  <div class="kpi"><small>Avg order value</small><b>{{ kpi.aov|money }}</b></div>
+  <div class="kpi"><small>Avg delivery time</small><b>{{ kpi.avg_delivery_min }} min</b></div>
+  <div class="kpi"><small>Delivered ≤ 45 min</small><b>{{ kpi.on_time_pct }}%</b></div>
+  <div class="kpi"><small>Cancellation rate</small><b>{{ kpi.cancel_pct }}%</b></div>
+  <div class="kpi"><small>Customers</small><b>{{ '{:,}'.format(kpi.customers) }}</b></div>
+  <div class="kpi"><small>Avg food rating</small><b>★ {{ kpi.avg_rating }}</b></div>
+</div>
+
+<div class="charts">
+  <div class="chart-card span2"><div class="cc-head"><h3>Daily revenue and 7-day moving average</h3><a href="/sql#Q08">SQL</a></div><div id="c-q08"></div></div>
+  <div class="chart-card"><div class="cc-head"><h3>Peak hours — orders by hour of day</h3><a href="/sql#Q01">SQL</a></div><div id="c-q01"></div><p class="insight" id="i-q01"></p></div>
+  <div class="chart-card"><div class="cc-head"><h3>Delivery time by hour: kitchen vs road (min)</h3><a href="/sql#Q06">SQL</a></div><div id="c-q06"></div><p class="insight" id="i-q06"></p></div>
+  <div class="chart-card"><div class="cc-head"><h3>Top 10 restaurants by revenue</h3><a href="/sql#Q03">SQL</a></div><div id="c-q03"></div></div>
+  <div class="chart-card"><div class="cc-head"><h3>Orders by cuisine</h3><a href="/sql#Q11">SQL</a></div><div id="c-q11"></div></div>
+  <div class="chart-card"><div class="cc-head"><h3>Where an order spends its time</h3><a href="/sql#Q19">SQL</a></div><div id="c-q19"></div></div>
+  <div class="chart-card"><div class="cc-head"><h3>Payment methods</h3><a href="/sql#Q18">SQL</a></div><div id="c-q18"></div></div>
+  <div class="chart-card span2"><div class="cc-head"><h3>Fastest and slowest restaurants (avg delivery minutes)</h3><a href="/sql#Q05">SQL</a></div><div id="c-q05" class="two-col"></div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+const col = (r, name) => r.rows.map(x => x[r.columns.indexOf(name)]);
+const BRAND = "#e8492f";
+(async () => {
+  const d = await FF.api("/api/analytics");
+
+  const q8 = d.Q08;
+  Charts.lines(document.getElementById("c-q08"), col(q8, "order_date"),
+    [{ name: "Daily revenue (₹)", values: col(q8, "revenue"), width: 1.5, faint: true },
+     { name: "7-day moving average", values: col(q8, "revenue_7d_avg"), width: 2.5 }],
+    { height: 260, shortLabel: l => new Date(l).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) });
+
+  const q1 = d.Q01, orders = col(q1, "orders"), hours = col(q1, "hour");
+  Charts.bars(document.getElementById("c-q01"), hours.map(h => h.slice(0, 2)), [{ name: "Orders", values: orders }], { color: BRAND });
+  const top = [...hours.keys()].sort((a, b) => orders[b] - orders[a]).slice(0, 2).map(i => hours[i]);
+  document.getElementById("i-q01").textContent = `Busiest hours: ${top.join(" and ")} — dinner and lunch peaks.`;
+
+  const q6 = d.Q06, slot = col(q6, "slot"), tot = col(q6, "total_min");
+  Charts.bars(document.getElementById("c-q06"), col(q6, "hour").map(h => h.slice(0, 2)),
+    [{ name: "Kitchen (placed → picked up)", values: col(q6, "kitchen_min") }, { name: "Road (picked up → delivered)", values: col(q6, "road_min") }], { unit: "" });
+  const avg = f => { const v = tot.filter((_, i) => f(slot[i])); return (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1); };
+  document.getElementById("i-q06").textContent = `Peak-hour orders take ${avg(s => s === "Peak")} min on average vs ${avg(s => s !== "Peak")} min off-peak.`;
+
+  const q3 = d.Q03;
+  Charts.hbars(document.getElementById("c-q03"), col(q3, "restaurant"), col(q3, "revenue"), { color: BRAND, format: FF.money });
+
+  const q11 = d.Q11;
+  Charts.hbars(document.getElementById("c-q11"), col(q11, "cuisine").slice(0, 10), col(q11, "orders").slice(0, 10), { color: Charts.PALETTE[0] });
+
+  const q19 = d.Q19;
+  Charts.hbars(document.getElementById("c-q19"), col(q19, "stage").map(s => s.replace(/_/g, " ").toLowerCase()), col(q19, "avg_min"),
+    { color: Charts.PALETTE[0], format: v => v + " min" });
+
+  const q18 = d.Q18;
+  Charts.hbars(document.getElementById("c-q18"), col(q18, "method"), col(q18, "share_pct"), { color: Charts.PALETTE[0], format: v => v + "%" });
+
+  const q5 = d.Q05, names = col(q5, "restaurant"), mins = col(q5, "avg_delivery_min");
+  const box = document.getElementById("c-q05");
+  box.innerHTML = `<div><h4 class="ok-text">Fastest 5</h4><div id="fast"></div></div><div><h4 class="bad-text">Slowest 5</h4><div id="slow"></div></div>`;
+  Charts.hbars(document.getElementById("fast"), names.slice(0, 5), mins.slice(0, 5), { color: "#00b894", format: v => v + " min" });
+  Charts.hbars(document.getElementById("slow"), names.slice(-5).reverse(), mins.slice(-5).reverse(), { color: "#f47230", format: v => v + " min" });
+})();
+</script>
+{% endblock %}

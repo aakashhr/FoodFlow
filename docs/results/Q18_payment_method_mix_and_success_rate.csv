@@ -1,0 +1,5 @@
+method,payments,share_pct,successful,failed,refunded,success_pct,collected
+UPI,4121,54.8,3959,53,109,96.1,2187432.0
+Card,1343,17.9,1275,23,45,94.9,717161.0
+COD,1296,17.2,1259,0,0,97.1,695019.0
+Wallet,754,10.0,717,14,23,95.1,417057.0

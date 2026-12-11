@@ -1,0 +1,16 @@
+rnk,agent,vehicle,home_area,deliveries,avg_ride_min,rides_under_20_min_pct,avg_delivery_rating
+1,Mohammed Menon,EV,Whitefield,520,23.2,33.7,3.64
+2,Manoj Shetty,EV,Marathahalli,319,26.4,17.2,3.5
+3,Fatima Patel,Bike,Marathahalli,309,18.3,59.9,3.86
+4,Rahul Kumar,EV,Koramangala,304,22.0,40.1,3.66
+5,Zoya Patel,EV,Koramangala,289,21.0,42.6,3.83
+6,Zoya Menon,Bike,Koramangala,284,23.2,32.7,3.52
+7,Lavanya Hegde,Scooter,Koramangala,278,22.3,36.3,3.68
+8,Tejas Murthy,Bike,HSR Layout,252,18.9,59.9,3.83
+9,Nikhil Singh,Scooter,HSR Layout,249,22.9,34.9,3.69
+10,Karthik Verma,EV,HSR Layout,248,18.9,55.6,3.89
+11,Chaitra Verma,Bike,BTM Layout,238,16.8,68.1,4.09
+12,Lavanya Khan,Bike,BTM Layout,232,20.3,51.7,3.76
+13,John Hegde,Bike,BTM Layout,229,18.5,59.0,3.89
+14,Yash Khan,EV,Malleshwaram,208,21.6,40.4,3.86
+15,Akash Bhat,Bike,Electronic City,202,20.4,50.0,3.91

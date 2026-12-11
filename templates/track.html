@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Track order #{{ o.order_id }}{% endblock %}
+{% block content %}
+<div class="track-head">
+  <div>
+    <p class="muted small">Order #{{ o.order_id }} · placed {{ o.placed_at|datetime }}</p>
+    <h1 id="statusTitle">…</h1>
+    <p id="statusSub" class="muted"></p>
+  </div>
+  <div class="eta-box" id="etaBox"></div>
+</div>
+
+<div class="stepper" id="stepper"></div>
+
+<div class="track-grid">
+  <section class="panel">
+    <h2>{{ o.restaurant_name }}</h2>
+    <p class="small muted">{{ o.restaurant_area }} · ☎ {{ o.restaurant_phone }}</p>
+    {% for i in o["items"] %}
+    <div class="bill-line">{{ m.veg_dot(i.is_veg) }}<span>{{ i.name }} × {{ i.quantity }}</span><span>{{ i.amount|money }}</span></div>
+    {% endfor %}
+    <dl class="bill">
+      <dt>Item total</dt><dd>{{ o.subtotal|money }}</dd>
+      {% if o.discount_amount %}<dt class="ok-text">Coupon {{ o.coupon_code }}</dt><dd class="ok-text">− {{ o.discount_amount|money }}</dd>{% endif %}
+      <dt>GST</dt><dd>{{ o.tax|money }}</dd>
+      <dt>Delivery fee</dt><dd>{{ o.delivery_fee|money if o.delivery_fee else 'FREE' }}</dd>
+      <dt class="total">Total</dt><dd class="total">{{ o.total|money }}</dd>
+    </dl>
+    <p class="small muted">Paid by {{ o.payment_method }} · <span id="payStatus">{{ o.payment_status }}</span></p>
+    {% if o.special_instructions %}<p class="small">📝 {{ o.special_instructions }}</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Delivery</h2>
+    <p class="small"><b>To:</b> {{ o.customer_name }}, {{ o.line1 }}, {{ o.area }}</p>
+    <div id="agentBox" class="agent-box"></div>
+    <h3 class="mt">Timeline <span class="muted small">(from <code>order_status_history</code>)</span></h3>
+    <ul class="timeline" id="timeline"></ul>
+    <div class="track-actions">
+      <button class="btn btn-ghost btn-sm" id="cancelBtn" hidden>Cancel order</button>
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('admin') }}" target="_blank">Open live board ↗</a>
+    </div>
+  </section>
+</div>
+
+<section class="panel" id="reviewPanel" hidden>
+  <h2>Rate this order</h2>
+  <div class="rate-row"><span>Food</span><div class="star-pick" data-field="food"></div></div>
+  <div class="rate-row"><span>Delivery</span><div class="star-pick" data-field="delivery"></div></div>
+  <textarea id="reviewText" rows="2" placeholder="Tell us more (optional)"></textarea>
+  <button class="btn btn-sm" id="sendReview">Submit review</button>
+</section>
+<section class="panel" id="reviewDone" hidden></section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const OID = {{ o.order_id }};
+const OWNER = {{ 'true' if current_user and current_user.customer_id == o.customer_id else 'false' }};
+const TEXT = {
+  PLACED: ["Order placed", "Waiting for the restaurant to confirm"],
+  CONFIRMED: ["Order confirmed", "The restaurant has accepted your order"],
+  PREPARING: ["Preparing your food", "The kitchen is cooking your order"],
+  OUT_FOR_DELIVERY: ["On the way!", "Your delivery partner has picked up the food"],
+  DELIVERED: ["Delivered 🎉", "Enjoy your meal!"],
+  CANCELLED: ["Order cancelled", ""],
+};
+const rating = { food: 5, delivery: 5 };
+let last = null;
+
+function render(o) {
+  const sig = o.status + o.history.length + (o.review ? 1 : 0);
+  const [t, sub] = TEXT[o.status];
+  document.getElementById("statusTitle").textContent = t;
+  const cancelNote = (o.history.find(h => h.status === "CANCELLED") || {}).note;
+  document.getElementById("statusSub").textContent = o.status === "CANCELLED" ? (cancelNote || "") : sub;
+  document.getElementById("payStatus").textContent = o.payment_status;
+  document.getElementById("etaBox").innerHTML = o.eta_minutes != null
+      ? `<b>${o.eta_minutes}</b><span>min</span><small>arriving by ${o.eta.slice(11, 16)}</small>`
+      : o.status === "DELIVERED" ? `<b>${Math.max(1, Math.round(o.delivery_minutes))}</b><span>min</span><small>total delivery time</small>` : "";
+  document.getElementById("stepper").innerHTML = o.steps.map((s, i) =>
+    `<div class="step-i ${s.done ? "done" : ""} ${s.current ? "current" : ""} ${o.status === "CANCELLED" ? "x" : ""}">
+       <span class="dot">${s.done ? "✓" : i + 1}</span><b>${s.label}</b><small>${s.at ? s.at.slice(11, 16) : ""}</small></div>`).join("");
+  document.getElementById("timeline").innerHTML = o.history.map(h =>
+    `<li><span class="pill st-${h.status.toLowerCase()}">${h.status.replace(/_/g, " ")}</span>
+         <span>${h.changed_at.slice(11, 19)}</span><span class="muted small">${FF.esc(h.note || "")}</span></li>`).join("");
+  document.getElementById("agentBox").innerHTML = o.agent_name
+      ? `<div class="agent-av">${o.agent_name[0]}</div><div><b>${FF.esc(o.agent_name)}</b><p class="small muted">${o.vehicle} · ☎ ${o.agent_phone}</p></div>`
+      : `<p class="small muted">A delivery partner will be assigned when your food is ready.</p>`;
+  document.getElementById("cancelBtn").hidden = !o.can_cancel;
+  document.getElementById("reviewPanel").hidden = !(OWNER && o.status === "DELIVERED" && !o.review);
+  const done = document.getElementById("reviewDone");
+  done.hidden = !o.review;
+  if (o.review) done.innerHTML = `<h2>Your review</h2><p>Food ★ ${o.review.food_rating} · Delivery ★ ${o.review.delivery_rating}</p><p class="muted">${FF.esc(o.review.comment || "")}</p>`;
+  if (last && last !== sig) FF.toast("Status updated: " + o.status.replace(/_/g, " ").toLowerCase());
+  last = sig;
+}
+
+async function poll() {
+  try { render(await FF.api(`/api/orders/${OID}`)); } catch (e) {}
+}
+document.getElementById("cancelBtn").onclick = async () => {
+  try { render(await FF.api(`/api/orders/${OID}/cancel`, { reason: "Customer cancelled" })); }
+  catch (e) { FF.toast(e.message, "err"); }
+};
+document.querySelectorAll(".star-pick").forEach(box => {
+  const f = box.dataset.field;
+  const draw = () => box.innerHTML = [1, 2, 3, 4, 5].map(n => `<button data-n="${n}" class="${n <= rating[f] ? "on" : ""}">★</button>`).join("");
+  box.addEventListener("click", e => { if (e.target.dataset.n) { rating[f] = +e.target.dataset.n; draw(); } });
+  draw();
+});
+document.getElementById("sendReview").onclick = async () => {
+  try {
+    await FF.api(`/api/orders/${OID}/review`, { food_rating: rating.food, delivery_rating: rating.delivery, comment: document.getElementById("reviewText").value });
+    FF.toast("Thanks for the review!"); poll();
+  } catch (e) { FF.toast(e.message, "err"); }
+};
+render({{ o|tojson }});
+setInterval(poll, 4000);
+</script>
+{% endblock %}

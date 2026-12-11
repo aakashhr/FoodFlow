@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}My orders{% endblock %}
+{% block content %}
+<h1 class="page-title">My orders <span class="muted small">({{ orders|length }} most recent)</span></h1>
+{% if not orders %}<div class="empty">No orders yet. <a href="{{ url_for('home') }}">Order something tasty</a></div>{% endif %}
+<div class="order-list">
+{% for o in orders %}
+  <a class="order-row" href="{{ url_for('track', oid=o.order_id) }}">
+    <div>
+      <b>{{ o.restaurant_name }}</b> {{ m.status_pill(o.status) }}
+      <p class="small muted ellipsis">{{ o.items_text }}</p>
+      <p class="small muted">#{{ o.order_id }} · {{ o.placed_at|datetime }}{% if o.delivery_minutes %} · delivered in {{ o.delivery_minutes|round|int }} min{% endif %}</p>
+    </div>
+    <div class="order-right">
+      <b>{{ o.total|money }}</b>
+      {% if o.food_rating %}<span class="small">You rated ★ {{ o.food_rating }}</span>
+      {% elif o.status == 'DELIVERED' %}<span class="small link">Rate order →</span>
+      {% elif o.status not in ('CANCELLED',) %}<span class="small link">Track →</span>{% endif %}
+    </div>
+  </a>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Order food online{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <h1>Hungry? Bengaluru's best kitchens, at your door.</h1>
+    <p class="muted">{{ restaurants|length }} restaurants · live order tracking · every order stored in a normalised SQL database</p>
+  </div>
+  <form class="searchbar" method="get" action="{{ url_for('home') }}">
+    <input type="search" name="q" value="{{ f.q }}" placeholder="Search restaurants, cuisines or dishes" aria-label="Search">
+    {% if f.cuisine %}<input type="hidden" name="cuisine" value="{{ f.cuisine }}">{% endif %}
+    <button class="btn">Search</button>
+  </form>
+</section>
+
+<div class="chips" role="list">
+  <a class="chip {{ 'on' if not f.cuisine }}" href="{{ url_for('home', q=f.q or None, area=f.area, sort=f.sort) }}">All</a>
+  {% for c in cuisines %}
+  <a class="chip {{ 'on' if f.cuisine == c.cuisine_id }}" href="{{ url_for('home', cuisine=c.cuisine_id, q=f.q or None, area=f.area, sort=f.sort) }}">{{ m.emoji(c.name) }} {{ c.name }}</a>
+  {% endfor %}
+</div>
+
+<form class="filterbar" method="get">
+  {% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+  {% if f.cuisine %}<input type="hidden" name="cuisine" value="{{ f.cuisine }}">{% endif %}
+  <label>Area
+    <select name="area" onchange="this.form.submit()">
+      <option value="">All areas</option>
+      {% for a in areas %}<option value="{{ a.area_id }}" {{ 'selected' if f.area == a.area_id }}>{{ a.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Sort by
+    <select name="sort" onchange="this.form.submit()">
+      {% for k, label in [('popular','Most ordered'),('rating','Rating'),('fastest','Fastest delivery'),('cost_low','Cost: low to high'),('cost_high','Cost: high to low')] %}
+      <option value="{{ k }}" {{ 'selected' if f.sort == k }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% if f.q or f.cuisine or f.area %}<a class="link-muted" href="{{ url_for('home') }}">Clear filters</a>{% endif %}
+</form>
+
+{% if not restaurants %}
+  <div class="empty">No restaurants match. <a href="{{ url_for('home') }}">See all restaurants</a></div>
+{% endif %}
+
+<div class="grid-cards">
+{% for r in restaurants %}
+  <a class="rcard {{ '' if r.is_open else 'closed' }}" href="{{ url_for('restaurant', rid=r.restaurant_id) }}">
+    <div class="rcard-art" style="--h: {{ m.hue(r.primary_cuisine) }}">
+      <span class="rcard-emoji">{{ m.emoji(r.primary_cuisine) }}</span>
+      {% if not r.is_open %}<span class="badge-closed">Opens {{ r.opens_at }}</span>{% endif %}
+      {% if loop.index <= 3 and f.sort == 'popular' and not f.q %}<span class="badge-top">Top pick</span>{% endif %}
+    </div>
+    <div class="rcard-body">
+      <div class="rcard-row">
+        <h3>{{ r.name }}</h3>
+        {{ m.stars(r.avg_rating) }}
+      </div>
+      <p class="muted small ellipsis">{{ r.cuisines }}</p>
+      <div class="rcard-meta">
+        <span>⏱ {{ (r.avg_delivery_minutes or 35)|round|int }} min</span>
+        <span>{{ r.cost_for_two|money }} for two</span>
+        <span>📍 {{ r.area }}</span>
+      </div>
+    </div>
+  </a>
+{% endfor %}
+</div>
+{% endblock %}

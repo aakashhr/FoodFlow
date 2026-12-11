@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ r.name }}{% endblock %}
+{% block content %}
+<a class="link-muted small" href="{{ url_for('home') }}">← All restaurants</a>
+<section class="rhead" style="--h: {{ m.hue(r.primary_cuisine) }}">
+  <div class="rhead-emoji">{{ m.emoji(r.primary_cuisine) }}</div>
+  <div class="rhead-info">
+    <h1>{{ r.name }}</h1>
+    <p class="muted">{{ r.cuisines }} · {{ r.address_line }}</p>
+    <div class="rhead-stats">
+      <div>{{ m.stars(r.avg_rating) }}<small>{{ r.review_count }} reviews</small></div>
+      <div><b>{{ (r.avg_delivery_minutes or 35)|round|int }} min</b><small>avg delivery</small></div>
+      <div><b>{{ r.cost_for_two|money }}</b><small>for two</small></div>
+      <div><b>{{ r.opens_at }}–{{ r.closes_at }}</b><small>{% if r.is_open %}<span class="ok-text">Open now</span>{% else %}<span class="bad-text">Closed now</span>{% endif %}</small></div>
+    </div>
+  </div>
+</section>
+
+<div class="menu-layout">
+  <aside class="menu-nav">
+    {% for cat in menu %}<a href="#cat-{{ loop.index }}">{{ cat }} <span>{{ menu[cat]|length }}</span></a>{% endfor %}
+    <label class="toggle"><input type="checkbox" id="vegOnly"> Veg only</label>
+  </aside>
+
+  <div class="menu-list">
+    {% for cat, items in menu.items() %}
+    <h2 class="menu-cat" id="cat-{{ loop.index }}">{{ cat }}</h2>
+    {% for i in items %}
+    <div class="dish {{ 'unavailable' if not i.is_available }}" data-veg="{{ i.is_veg }}">
+      <div class="dish-info">
+        <div class="dish-title">{{ m.veg_dot(i.is_veg) }} <b>{{ i.name }}</b>
+          {% if i.bestseller %}<span class="tag-best">★ Bestseller</span>{% endif %}</div>
+        <div class="dish-price">{{ i.price|money }}</div>
+        {% if i.description %}<p class="muted small">{{ i.description }}</p>{% endif %}
+      </div>
+      <div class="dish-action">
+        {% if i.is_available and r.is_open %}
+        <button class="btn-add" data-id="{{ i.item_id }}" data-name="{{ i.name }}" data-price="{{ i.price }}" data-veg="{{ i.is_veg }}">ADD</button>
+        {% elif not i.is_available %}<span class="muted small">Sold out</span>
+        {% else %}<span class="muted small">Closed</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    {% endfor %}
+
+    {% if reviews %}
+    <h2 class="menu-cat">What customers say</h2>
+    <div class="reviews">
+      {% for rv in reviews %}
+      <div class="review"><span class="rating {{ 'good' if rv.food_rating >= 4 else ('ok' if rv.food_rating == 3 else 'low') }}">★ {{ rv.food_rating }}</span>
+        “{{ rv.comment }}” <span class="muted small">— {{ rv.full_name.split()[0] }}, {{ rv.created_at[:10] }}</span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <aside class="cart-panel" id="cartPanel"></aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const REST = { id: {{ r.restaurant_id }}, name: {{ r.name|tojson }} };
+
+document.querySelectorAll(".btn-add").forEach(b => b.addEventListener("click", () => {
+  FF.add(REST, { id: +b.dataset.id, name: b.dataset.name, price: +b.dataset.price, veg: +b.dataset.veg });
+  FF.toast(`${b.dataset.name} added`);
+}));
+
+document.getElementById("vegOnly").addEventListener("change", e => {
+  document.querySelectorAll(".dish").forEach(d => d.style.display = e.target.checked && d.dataset.veg === "0" ? "none" : "");
+});
+
+function renderCart() {
+  const cart = FF.get(), el = document.getElementById("cartPanel");
+  const items = Object.values(cart.items);
+  if (!items.length) {
+    el.innerHTML = `<h3>Your cart</h3><p class="muted small">Cart is empty. Add a dish to start an order.</p>`;
+    return;
+  }
+  const other = cart.restaurant_id !== REST.id;
+  el.innerHTML = `<h3>Your cart</h3>
+    <p class="muted small">from <b>${FF.esc(cart.restaurant_name)}</b></p>
+    ${items.map(i => `<div class="cart-line">
+        <span class="vdot ${i.veg ? "veg" : "nonveg"}"></span>
+        <span class="cl-name">${FF.esc(i.name)}</span>
+        <span class="qty"><button data-q="${i.id}" data-d="-1">−</button><b>${i.qty}</b><button data-q="${i.id}" data-d="1">+</button></span>
+        <span class="cl-amt">${FF.money(i.qty * i.price)}</span></div>`).join("")}
+    <div class="cart-sub"><span>Item total</span><b>${FF.money(FF.subtotal())}</b></div>
+    ${FF.subtotal() < 499 ? `<p class="hint">Add ${FF.money(499 - FF.subtotal())} more for free delivery</p>` : `<p class="hint ok-text">You get free delivery 🎉</p>`}
+    <a class="btn btn-block" href="{{ url_for('checkout') }}">Checkout →</a>
+    ${other ? "" : ""}`;
+  el.querySelectorAll("[data-q]").forEach(b => b.addEventListener("click", () => {
+    const it = FF.get().items[b.dataset.q];
+    FF.setQty(b.dataset.q, it.qty + (+b.dataset.d));
+  }));
+}
+document.addEventListener("cart:change", renderCart);
+renderCart();
+</script>
+{% endblock %}

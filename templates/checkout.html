@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Checkout{% endblock %}
+{% block content %}
+<h1 class="page-title">Checkout</h1>
+<div id="emptyCart" class="empty" hidden>Your cart is empty. <a href="{{ url_for('home') }}">Browse restaurants</a></div>
+
+<div class="checkout" id="checkout">
+  <div class="co-main">
+    <section class="panel">
+      <h2><span class="step">1</span> Delivery address</h2>
+      <div class="addr-list">
+        {% for a in addresses %}
+        <label class="addr">
+          <input type="radio" name="address" value="{{ a.address_id }}" {{ 'checked' if loop.first }}>
+          <div><b>{{ a.label }}</b><p class="small muted">{{ a.line1 }}, {{ a.area }} – {{ a.pincode }}</p></div>
+        </label>
+        {% endfor %}
+      </div>
+      <details class="add-addr">
+        <summary>+ Add a new address</summary>
+        <div class="form-row">
+          <select id="newLabel"><option>Home</option><option>Work</option><option selected>Other</option></select>
+          <input id="newLine" placeholder="Flat / building / street">
+          <select id="newArea">{% for a in areas %}<option value="{{ a.area_id }}">{{ a.name }}</option>{% endfor %}</select>
+          <button class="btn btn-sm" id="saveAddr" type="button">Save</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">2</span> Payment</h2>
+      <div class="pay-list">
+        {% for k, label, sub in [('UPI','UPI','GPay, PhonePe, Paytm'),('Card','Card','Credit / debit'),('Wallet','Wallet','Amazon Pay, Mobikwik'),('COD','Cash on delivery','Pay when food arrives')] %}
+        <label class="pay"><input type="radio" name="pay" value="{{ k }}" {{ 'checked' if loop.first }}><b>{{ label }}</b><span class="small muted">{{ sub }}</span></label>
+        {% endfor %}
+      </div>
+      <p class="small muted">Online payments are simulated for this project and recorded in the <code>payments</code> table.</p>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">3</span> Instructions <span class="muted small">(optional)</span></h2>
+      <textarea id="instructions" rows="2" maxlength="200" placeholder="e.g. Less spicy, don't ring the bell"></textarea>
+    </section>
+  </div>
+
+  <aside class="panel co-bill">
+    <h2 id="billRest">Your order</h2>
+    <div id="billLines"></div>
+    <div class="coupon-box">
+      <input id="coupon" placeholder="Coupon code" autocomplete="off">
+      <button class="btn btn-sm btn-ghost" id="applyCoupon" type="button">Apply</button>
+    </div>
+    <div class="coupon-hints">
+      {% for c in coupons %}<button type="button" class="coupon-chip" data-code="{{ c.code }}" title="{{ c.description }} · min {{ c.min_order_value|money }} · max off {{ c.max_discount|money }}">{{ c.code }}</button>{% endfor %}
+    </div>
+    <p class="small" id="couponMsg"></p>
+    <dl class="bill" id="bill"></dl>
+    <button class="btn btn-block btn-lg" id="placeOrder">Place order</button>
+    <p class="small muted center" id="placeMsg"></p>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let couponCode = "";
+const $ = s => document.querySelector(s);
+const addressId = () => +($("input[name=address]:checked") || {}).value;
+
+async function refresh() {
+  const cart = FF.get();
+  if (!FF.count()) { $("#checkout").hidden = true; $("#emptyCart").hidden = false; return; }
+  $("#billRest").textContent = cart.restaurant_name;
+  if (!addressId()) { $("#bill").innerHTML = "<p class='small'>Add an address to see your bill.</p>"; return; }
+  try {
+    const q = await FF.api("/api/quote", { restaurant_id: cart.restaurant_id, address_id: addressId(), items: FF.payload(), coupon: couponCode || null });
+    $("#billLines").innerHTML = q.lines.map(l => `<div class="bill-line"><span class="vdot ${l.is_veg ? "veg" : "nonveg"}"></span>
+       <span>${FF.esc(l.name)} × ${l.qty}</span><span>${FF.money(l.amount)}</span></div>`).join("");
+    $("#bill").innerHTML = `
+      <dt>Item total</dt><dd>${FF.money(q.subtotal)}</dd>
+      ${q.discount ? `<dt class="ok-text">Coupon ${q.coupon}</dt><dd class="ok-text">− ${FF.money(q.discount)}</dd>` : ""}
+      <dt>GST (5%)</dt><dd>${FF.money(q.tax)}</dd>
+      <dt>Delivery fee ${q.free_delivery_gap > 0 ? `<small class="muted">(free above ₹499)</small>` : ""}</dt><dd>${q.delivery_fee ? FF.money(q.delivery_fee) : "FREE"}</dd>
+      <dt class="total">To pay</dt><dd class="total">${FF.money(q.total)}</dd>`;
+    const msg = $("#couponMsg");
+    if (couponCode && q.coupon_error) { msg.textContent = q.coupon_error; msg.className = "small bad-text"; }
+    else if (q.coupon) { msg.textContent = `${q.coupon} applied — you save ${FF.money(q.discount)}`; msg.className = "small ok-text"; }
+    else msg.textContent = "";
+  } catch (e) { FF.toast(e.message, "err"); }
+}
+
+$("#applyCoupon").onclick = () => { couponCode = $("#coupon").value.trim().toUpperCase(); refresh(); };
+document.querySelectorAll(".coupon-chip").forEach(c => c.onclick = () => { $("#coupon").value = c.dataset.code; $("#applyCoupon").click(); });
+document.querySelectorAll("input[name=address]").forEach(r => r.onchange = refresh);
+
+$("#saveAddr").onclick = async () => {
+  try {
+    await FF.api("/api/addresses", { label: $("#newLabel").value, line1: $("#newLine").value, area_id: +$("#newArea").value });
+    location.reload();
+  } catch (e) { FF.toast(e.message, "err"); }
+};
+
+$("#placeOrder").onclick = async () => {
+  const btn = $("#placeOrder");
+  btn.disabled = true; btn.textContent = "Placing order…";
+  try {
+    const cart = FF.get();
+    const r = await FF.api("/api/orders", {
+      restaurant_id: cart.restaurant_id, address_id: addressId(), items: FF.payload(),
+      payment_method: $("input[name=pay]:checked").value, coupon: couponCode || null,
+      instructions: $("#instructions").value });
+    FF.clear();
+    location.href = r.track_url;
+  } catch (e) {
+    $("#placeMsg").textContent = e.message; $("#placeMsg").className = "small bad-text center";
+    btn.disabled = false; btn.textContent = "Place order";
+  }
+};
+refresh();
+</script>
+{% endblock %}

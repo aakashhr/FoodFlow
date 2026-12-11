@@ -1,0 +1,17 @@
+{% set CUISINE_EMOJI = {
+  'South Indian':'🥞','North Indian':'🍛','Chinese':'🥡','Biryani':'🍚','Pizza':'🍕','Burgers':'🍔',
+  'Desserts':'🍰','Cafe':'☕','Andhra':'🌶️','Kerala':'🥥','Healthy':'🥗','Rolls & Wraps':'🌯',
+  'Italian':'🍝','Street Food':'🥙','Arabian':'🧆','Chettinad':'🍗','Momos':'🥟','Juices':'🧃'} %}
+{% set CUISINE_HUE = {
+  'South Indian':38,'North Indian':18,'Chinese':0,'Biryani':28,'Pizza':8,'Burgers':32,'Desserts':330,
+  'Cafe':25,'Andhra':355,'Kerala':95,'Healthy':120,'Rolls & Wraps':45,'Italian':140,'Street Food':50,
+  'Arabian':200,'Chettinad':12,'Momos':210,'Juices':160} %}
+
+{% macro emoji(c) %}{{ CUISINE_EMOJI.get(c, '🍽️') }}{% endmacro %}
+{% macro hue(c) %}{{ CUISINE_HUE.get(c, 20) }}{% endmacro %}
+
+{% macro veg_dot(is_veg) %}<span class="vdot {{ 'veg' if is_veg else 'nonveg' }}" title="{{ 'Veg' if is_veg else 'Non-veg' }}"></span>{% endmacro %}
+
+{% macro status_pill(s) %}<span class="pill st-{{ s|lower }}">{{ s.replace('_',' ').title() }}</span>{% endmacro %}
+
+{% macro stars(v) %}{% if v %}<span class="rating {{ 'good' if v >= 4 else ('ok' if v >= 3.6 else 'low') }}">★ {{ '%.1f'|format(v) }}</span>{% else %}<span class="rating new">New</span>{% endif %}{% endmacro %}

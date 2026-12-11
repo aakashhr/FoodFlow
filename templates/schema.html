@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Database schema{% endblock %}
+{% block body_class %}wide{% endblock %}
+{% block content %}
+<h1 class="page-title">Database design</h1>
+<p class="muted">{{ tables|length }} tables in Third Normal Form · {{ objects|selectattr('type','equalto','view')|list|length }} views · {{ objects|selectattr('type','equalto','trigger')|list|length }} triggers · {{ objects|selectattr('type','equalto','index')|list|length }} indexes</p>
+
+<section class="panel">
+  <h2>ER diagram</h2>
+  <a href="{{ url_for('static', filename='img/er_diagram.svg') }}" target="_blank" class="er-wrap">
+    <img src="{{ url_for('static', filename='img/er_diagram.svg') }}" alt="Entity relationship diagram of the FoodFlow database">
+  </a>
+  <p class="small muted">Click to open full size. Crow's-foot ends mark the “many” side. Generated from the live schema by <code>scripts/make_er_diagram.py</code>.</p>
+</section>
+
+<section class="panel">
+  <h2>How the design reaches 3NF</h2>
+  <ul class="nf">
+    <li><b>1NF</b> — every column holds one value. A restaurant's many cuisines live in the bridge table <code>restaurant_cuisines</code>, and an order's many dishes in <code>order_items</code>, instead of comma lists.</li>
+    <li><b>2NF</b> — in tables with composite keys, every non-key column needs the whole key: <code>quantity</code> and <code>unit_price</code> depend on (order_id, item_id); dish names stay in <code>menu_items</code>.</li>
+    <li><b>3NF</b> — no column depends on another non-key column: city and pincode depend on the area, so they live in <code>areas</code>; the order total depends on its items, so it is computed in the view <code>v_order_totals</code> rather than stored; restaurant rating is derived from <code>reviews</code>.</li>
+    <li><b>Deliberate snapshot</b> — <code>order_items.unit_price</code> and <code>orders.discount_amount</code> keep the price actually paid, because menu prices and coupon terms change later. This is a fact about the order, not a copy.</li>
+  </ul>
+</section>
+
+<div class="schema-grid">
+{% for t in tables %}
+  <div class="tcard">
+    <div class="tcard-head"><b>{{ t.name }}</b><span>{{ '{:,}'.format(t.rows) }} rows</span></div>
+    <table>
+      {% for c in t.columns %}
+      <tr><td>{% if c.pk %}<span class="key pk">PK</span>{% endif %}{% if c.fk %}<span class="key fk" title="→ {{ c.fk }}">FK</span>{% endif %}{{ c.name }}</td>
+          <td class="muted">{{ c.type|lower }}{{ '' if c.notnull or c.pk else ' · null' }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+{% endfor %}
+</div>
+
+<section class="panel">
+  <h2>Views, triggers and indexes</h2>
+  <div class="obj-cols">
+  {% for kind in ['view','trigger','index'] %}
+    <div><h3>{{ kind|title }}s</h3>
+      <ul class="small">{% for o in objects if o.type == kind %}<li><code>{{ o.name }}</code>{% if kind != 'view' %} <span class="muted">on {{ o.tbl_name }}</span>{% endif %}</li>{% endfor %}</ul>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}
